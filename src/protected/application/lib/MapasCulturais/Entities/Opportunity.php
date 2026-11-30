@@ -14,8 +14,9 @@ use MapasCulturais\Definitions\Metadata as MetadataDefinition;
  * @property-read int $id
  * @property-read int $status
  * @property-read \DateTime $createTimestamp
+ * @property-read \DateTime|null $publicationTimestamp
  * @property-read \DateTime $updateTimestamp
- * 
+ *
  * @property string $name
  * @property string $shortDescription
  * @property \DateTime $registrationFrom
@@ -23,13 +24,13 @@ use MapasCulturais\Definitions\Metadata as MetadataDefinition;
  * @property array $registrationCategories
  * @property self $parent
  * @property Agent $owner
- * 
- * 
+ *
+ *
  * @property EvaluationMethodConfiguration $evaluationMethodConfiguration
  * @property RegistrationFileConfiguration $registrationFileConfigurations
  * @property RegistrationFieldConfiguration $registrationFieldConfigurations
  * @property \MapasCulturais\Entity $ownerEntity
- * 
+ *
  *
  * @ORM\Table(name="opportunity", indexes={
  *      @ORM\Index(name="opportunity_entity_idx", columns={"object_type", "object_id"}),
@@ -67,7 +68,7 @@ abstract class Opportunity extends \MapasCulturais\Entity
         Traits\EntityOriginSubsite,
         Traits\EntityRevision,
         Traits\EntityArchive;
-        
+
     protected $__enableMagicGetterHook = true;
 
     /**
@@ -144,13 +145,20 @@ abstract class Opportunity extends \MapasCulturais\Entity
      */
     protected $updateTimestamp;
 
-
     /**
      * @var integer
      *
      * @ORM\Column(name="status", type="smallint", nullable=false)
      */
-    protected $status = self::STATUS_ENABLED;
+    protected $status = self::STATUS_DRAFT;
+
+    /**
+     * Data da primeira publicação, preenchida somente ao sair de rascunho.
+     *
+     * @var \DateTime|null
+     * @ORM\Column(name="publication_timestamp", type="datetime", nullable=true)
+     */
+    protected $publicationTimestamp;
 
     /**
      * @var \MapasCulturais\Entities\Opportunity
@@ -243,11 +251,11 @@ abstract class Opportunity extends \MapasCulturais\Entity
      * @ORM\Column(name="avaliable_evaluation_fields", type="json_array", nullable=true)
      */
     protected $avaliableEvaluationFields = [];
-    
+
     abstract function getSpecializedClassName();
 
     /**
-     * 
+     *
      * @return RegistrationFileConfiguration[]
      */
     public function getRegistrationFileConfigurations() {
@@ -255,7 +263,7 @@ abstract class Opportunity extends \MapasCulturais\Entity
     }
 
     /**
-     * 
+     *
      * @return RegistrationFieldConfiguration[]
      */
     public function getRegistrationFieldConfigurations() {
@@ -285,7 +293,7 @@ abstract class Opportunity extends \MapasCulturais\Entity
             $eval->setOpportunity($this, false);
         }
     }
-    
+
     function setAvaliableEvaluationFields($value) {
         if(!$value || empty($value)){
             $this->avaliableEvaluationFields = [];
@@ -293,18 +301,18 @@ abstract class Opportunity extends \MapasCulturais\Entity
             $this->avaliableEvaluationFields = $value;
         }
     }
-    
+
     function getEvaluationCommittee($return_relation = true){
         $app = App::i();
 
         $committee = $this->evaluationMethodConfiguration->getAgentRelations(null, true);
-        
+
         if(!$return_relation) {
             $committee = array_map(function($r){ return $r->agent; }, $committee);
         }
 
         $app->applyHookBoundTo($this, "entity({$this->hookClassPath}.evaluationCommittee", [&$committee, $return_relation]);
-        
+
         return $committee;
     }
 
@@ -316,11 +324,11 @@ abstract class Opportunity extends \MapasCulturais\Entity
 
         // @TODO: melhorar performance. talvez utilizando a ApiQuery na entidade RegistrationEvaluation ?
         $committee = $this->getEvaluationCommittee(false);
-        
+
         $registrations = $this->getSentRegistrations();
-        
+
         $evaluations = [];
-        
+
         foreach($registrations as $reg){
             foreach($committee as $agent){
                 $user = $agent->getOwnerUser();
@@ -332,7 +340,7 @@ abstract class Opportunity extends \MapasCulturais\Entity
                             'evaluation' => $evaluation,
                             'registration' => $reg->simplify('id,number,category,singleUrl,owner,consolidatedResult')
                         ];
-                        
+
                         $evaluations[] = $item;
                     }
                 }
@@ -340,7 +348,7 @@ abstract class Opportunity extends \MapasCulturais\Entity
         }
 
         $app->applyHookBoundTo($this, "entity({$this->hookClassPath}.evaluations", [&$evaluations, $include_empty]);
-        
+
         return $evaluations;
     }
 
@@ -393,14 +401,14 @@ abstract class Opportunity extends \MapasCulturais\Entity
 
     function getExtraPermissionCacheUsers(){
         $users = [];
-        
+
         if($this->evaluationMethodConfiguration){
             $users = array_merge($users, $this->evaluationMethodConfiguration->getUsersWithControl());
         }
 
         return $users;
     }
-    
+
     function getExtraEntitiesToRecreatePermissionCache(){
         $entities = $this->getAllRegistrations();
         if($this->parent){
@@ -425,15 +433,15 @@ abstract class Opportunity extends \MapasCulturais\Entity
         }
 
         $query = $app->em->createQuery("
-        SELECT 
+        SELECT
             r
-        FROM 
+        FROM
             MapasCulturais\\Entities\\Registration r
-        WHERE 
+        WHERE
             $status_dql
             r.opportunity = :opportunity
         ");
-        
+
         $query->setParameter('opportunity', $this);
 
         // $registrations = $query->getResult($query::HYDRATE_SIMPLEOBJECT);
@@ -441,7 +449,7 @@ abstract class Opportunity extends \MapasCulturais\Entity
 
         return $registrations;
     }
-    
+
     function getSendEvaluationsUrl(){
         return $this->controller->createUrl('sendEvaluations', [$this->id]);
     }
@@ -498,6 +506,19 @@ abstract class Opportunity extends \MapasCulturais\Entity
         }
     }
 
+    function setStatus(int $status)
+    {
+        $previousStatus = $this->status;
+        parent::setStatus($status);
+
+        if ($previousStatus === self::STATUS_DRAFT && $this->status === self::STATUS_ENABLED && !$this->publicationTimestamp) {
+            $this->publicationTimestamp = new \DateTime();
+        }
+    }
+
+    // A data de publicação é controlada pelo servidor, não pelos dados do formulário.
+    function setPublicationTimestamp($value) {}
+
     function setOwnerEntity($entity){
     	if (empty($entity)) {
     		return;
@@ -532,7 +553,7 @@ abstract class Opportunity extends \MapasCulturais\Entity
 
     /**
      * Indica se as inscrições estão abertas
-     * @return bool 
+     * @return bool
      */
     function isRegistrationOpen(){
         $cdate = new \DateTime;
@@ -561,17 +582,17 @@ abstract class Opportunity extends \MapasCulturais\Entity
 
     function publishRegistrations(){
         $this->checkPermission('publishRegistrations');
-        
+
         $app = App::i();
         $app->em->beginTransaction();
 
         $app->applyHookBoundTo($this, "entity({$this->hookClassPath}).publishRegistrations:before");
-        
+
         $this->publishedRegistrations = true;
         $this->save(true);
-        
+
         $query = new ApiQuery(Registration::class, [
-            'opportunity' => "EQ({$this->id})", 
+            'opportunity' => "EQ({$this->id})",
             'status'=>'EQ(10)'
         ]);
 
@@ -582,7 +603,7 @@ abstract class Opportunity extends \MapasCulturais\Entity
 
             // @todo: fazer dos selos em oportunidades um módulo separado (OpportunitySeals ??)
             $registration->setAgentsSealRelation();
-            
+
             $app->applyHookBoundTo($this, "entity({$this->hookClassPath}).publishRegistration", [$registration]);
 
             $app->em->flush();
@@ -610,7 +631,7 @@ abstract class Opportunity extends \MapasCulturais\Entity
         $evaluations = $app->repo('RegistrationEvaluation')->findByOpportunityAndUser($this, $user);
 
         $app->disableAccessControl();
-        
+
         foreach($evaluations as $evaluation){
             $evaluation->status = RegistrationEvaluation::STATUS_SENT;
             $evaluation->save(true);
@@ -621,7 +642,7 @@ abstract class Opportunity extends \MapasCulturais\Entity
         $relation->save(true);
 
         $app->em->flush();
-        
+
         $app->enableAccessControl();
 
         $app->applyHookBoundTo($this, "entity({$this->hookClassPath}).sendUserEvaluations:after", [$user]);
@@ -629,9 +650,9 @@ abstract class Opportunity extends \MapasCulturais\Entity
 
     function importFields($importSource) {
         $this->checkPermission('modifyRegistrationFields');
-        
+
         $app = App::i();
-        
+
         $app->applyHookBoundTo($this, "entity({$this->hookClassPath}).importFields:before", [&$importSource]);
 
         $created_fields = [];
@@ -642,7 +663,7 @@ abstract class Opportunity extends \MapasCulturais\Entity
 
             // Fields
             foreach($importSource->fields as &$field) {
-                
+
                 if(isset($field->config)){
                     $field->config = (array) $field->config;
                     if (isset($field->config['require']) && $field->config['require']) {
@@ -686,7 +707,7 @@ abstract class Opportunity extends \MapasCulturais\Entity
                         // salva a segunda vez para a tualizar o config
                         $newField->save();
                     }
-                    
+
                 }
 
             }
@@ -761,7 +782,7 @@ abstract class Opportunity extends \MapasCulturais\Entity
                         // salva a segunda vez para a tualizar a condicional
                         $newFile->save();
                     }
-                    
+
                 }
 
             }
@@ -806,30 +827,30 @@ abstract class Opportunity extends \MapasCulturais\Entity
             return $locked;
         }
     }
-    
+
     function isUserEvaluationsSent($user = null){
         $relation = $this->evaluationMethodConfiguration->getUserRelation($user);
-        
+
         if(!$relation){
             return false;
         }
-        
+
         return $relation->status === EvaluationMethodConfigurationAgentRelation::STATUS_SENT;
     }
 
     function registerRegistrationMetadata(){
-       
+
         $app = App::i();
 
         $registered_metadata = $app->getRegisteredMetadata(Registration::class);
-        
+
         if (!isset($registered_metadata['projectName']) && $this->projectName){
             $cfg = [ 'label' => \MapasCulturais\i::__('Nome do Projeto') ];
-            
+
             $metadata = new MetadataDefinition('projectName', $cfg);
             $app->registerMetadata($metadata, Registration::class);
         }
-        
+
         foreach($this->registrationFieldConfigurations as $field){
             if (isset($registered_metadata[$field->getFieldName()])) {
                 continue;
@@ -843,7 +864,7 @@ abstract class Opportunity extends \MapasCulturais\Entity
             ];
 
             $def = $field->getFieldTypeDefinition();
-            
+
             if($def->requireValuesConfiguration){
                 $cfg['options'] = $field->fieldOptions;
             }
@@ -865,7 +886,7 @@ abstract class Opportunity extends \MapasCulturais\Entity
             } else {
                 $cfg['validations'] = [];
             }
-            
+
             if($field->required){
                 $cfg['validations']['required'] = \MapasCulturais\i::__('O campo é obrigatório');
             }
@@ -877,7 +898,7 @@ abstract class Opportunity extends \MapasCulturais\Entity
 
             $app->registerMetadata($metadata, Registration::class);
         }
-        
+
     }
 
     protected function genericPermissionVerification($user){
@@ -929,7 +950,7 @@ abstract class Opportunity extends \MapasCulturais\Entity
         $can_evaluate = $this->canUserEvaluateRegistrations($user);
 
         $today = new \DateTime('now');
-        
+
         return $can_evaluate && $today >= $this->registrationTo;
     }
 
