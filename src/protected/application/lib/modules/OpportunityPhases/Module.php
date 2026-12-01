@@ -623,7 +623,6 @@ class Module extends \MapasCulturais\Module{
             $opportunity = $this->controller->requestedEntity;
 
             if($opportunity->isOpportunityPhase){
-                $this->enqueueScript('app', 'sweetalert2', 'js/sweetalert2.all.min.js');
                 $this->part('import-last-phase-button', ['entity' => $opportunity]);
             }
         });
