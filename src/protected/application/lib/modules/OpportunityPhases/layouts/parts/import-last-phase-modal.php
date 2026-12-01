@@ -22,6 +22,13 @@ $import_texts = [
     'nothingTitle' => i::__('Nada para importar'),
     'allImported' => i::__('Todas as %1 inscrições aprovadas da fase anterior já foram importadas para esta fase.'),
     'noneApproved' => i::__('Não há inscrições aprovadas na fase anterior.'),
+    'progressErrorTitle' => i::__('Não foi possível acompanhar a importação'),
+    'sessionLost' => i::__('Sua sessão expirou ou você não tem mais permissão para esta fase. Recarregue a página e entre novamente; a importação continua no servidor.'),
+    'progressUnavailable' => i::__('O servidor não está respondendo. A importação pode continuar em andamento; tente acompanhar novamente em instantes.'),
+    'resuming' => i::__('Retomando o acompanhamento...'),
+    'retry' => i::__('Tentar novamente'),
+    'reload' => i::__('Recarregar página'),
+    'close' => i::__('Fechar'),
     'errorTitle' => i::__('Não foi possível importar'),
     'unexpected' => i::__('Houve um erro inesperado.'),
 ];
@@ -36,6 +43,7 @@ $import_texts = [
     let active = false;
     let following = false; // a requisição terminou sem resultado: acompanha o progresso até o lock ser liberado
     let pollTimer = null;
+    let importPending = false; // a requisição de importação desta página ainda não respondeu
 
     const format = (text, ...values) => values.reduce((result, value, index) => result.replace('%' + (index + 1), value), text);
 
@@ -111,17 +119,54 @@ $import_texts = [
         return finish('warning', texts.partialTitle, format(texts.partial, progress.imported, progress.total));
     }
 
+    const AUTH_ERRORS = [401, 403];
+    const MAX_POLL_FAILURES = 5;
+    let pollFailures = 0;
+
     function poll() {
         getJson(progressUrl)
-            .then(({ ok, data }) => {
+            .then(({ ok, status, data }) => {
                 if (!active) return;
-                if (ok) {
+                if (ok && data) {
+                    pollFailures = 0;
                     renderProgress(data);
                     if (following && !data.running) return finishFromProgress(data);
+                    return schedulePoll();
                 }
-                schedulePoll();
+                if (AUTH_ERRORS.includes(status)) return stopFollowing(texts.sessionLost, false);
+                pollFailed();
             })
-            .catch(() => { if (active) schedulePoll(); });
+            .catch(() => { if (active) pollFailed(); });
+    }
+
+    function pollFailed() {
+        pollFailures++;
+        if (pollFailures >= MAX_POLL_FAILURES) return stopFollowing(texts.progressUnavailable, true);
+        schedulePoll();
+    }
+
+    // a importação pode continuar no servidor: oferece recarregar (sessão/permissão) ou tentar de novo
+    function stopFollowing(text, canRetry) {
+        active = false;
+        following = false;
+        clearTimeout(pollTimer);
+        window.removeEventListener('beforeunload', beforeUnload);
+        return Swal.fire({
+            icon: 'error',
+            title: texts.progressErrorTitle,
+            text,
+            showCancelButton: true,
+            confirmButtonText: canRetry ? texts.retry : texts.reload,
+            cancelButtonText: texts.close,
+        }).then(result => {
+            if (!result.isConfirmed) return;
+            if (canRetry) {
+                pollFailures = 0;
+                start(texts.resuming, !importPending);
+            } else {
+                window.location.reload();
+            }
+        });
     }
 
     function schedulePoll() {
@@ -162,8 +207,10 @@ $import_texts = [
 
     function runImport(button) {
         start(texts.starting, false);
+        importPending = true;
 
         getJson(button.dataset.href)
+            .finally(() => { importPending = false; })
             .then(({ ok, status, data }) => {
                 if (ok && data && !data.error) {
                     return finish('success', texts.doneTitle, format(texts.imported, data.imported));
