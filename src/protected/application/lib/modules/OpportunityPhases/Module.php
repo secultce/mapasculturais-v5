@@ -23,6 +23,16 @@ class Module extends \MapasCulturais\Module{
     }
 
     /**
+     * Com sessões em arquivo, a sessão fica travada até o fim da requisição e bloquearia as demais
+     * requisições do mesmo usuário (ex.: o progresso) durante a importação. $_SESSION continua legível.
+     */
+    static function releaseSessionLock() {
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_write_close();
+        }
+    }
+
+    /**
      * Retorna o oportunidade principal
      *
      * @return \MapasCulturais\Entities\Opportunity
@@ -659,6 +669,7 @@ class Module extends \MapasCulturais\Module{
         $app->hook('GET(opportunity.importLastPhaseRegistrationsProgress)', function() use($self) {
             $target_opportunity = self::getRequestedOpportunity();
             $target_opportunity->checkPermission('@control');
+            self::releaseSessionLock();
 
             $this->json($self->getImportProgress(self::getPreviousPhase($target_opportunity), $target_opportunity));
         });
@@ -941,6 +952,8 @@ class Module extends \MapasCulturais\Module{
         $app = App::i();
 
         $target_opportunity ->checkPermission('@control');
+
+        self::releaseSessionLock();
 
         $target_opportunity_id = $target_opportunity->id;
         $conn = $app->em->getConnection();
