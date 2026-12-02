@@ -2108,4 +2108,8 @@ $$
         );
     },
 
+    'add opportunity publication timestamp' => function() {
+        __exec("ALTER TABLE opportunity ADD COLUMN IF NOT EXISTS publication_timestamp TIMESTAMP(0) WITHOUT TIME ZONE DEFAULT NULL");
+    },
+
 ] + $updates ;
