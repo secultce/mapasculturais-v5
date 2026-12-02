@@ -15,6 +15,24 @@ use MapasCulturais\Utils;
 class Module extends \MapasCulturais\Module{
 
     /**
+     * Primeira chave do advisory lock da importação (pg_advisory_lock(chave, id_da_fase)), derivada do nome
+     * do método para ser a mesma em todos os processos; limitada ao intervalo int4 do PostgreSQL.
+     */
+    static function importLockKey() {
+        return crc32(__CLASS__ . '::importLastPhaseRegistrations') & 0x7fffffff;
+    }
+
+    /**
+     * Com sessões em arquivo, a sessão fica travada até o fim da requisição e bloquearia as demais
+     * requisições do mesmo usuário (ex.: o progresso) durante a importação. $_SESSION continua legível.
+     */
+    static function releaseSessionLock() {
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_write_close();
+        }
+    }
+
+    /**
      * Retorna o oportunidade principal
      *
      * @return \MapasCulturais\Entities\Opportunity
@@ -628,16 +646,31 @@ class Module extends \MapasCulturais\Module{
         // action para importar as inscrições da última fase concluida
         $app->hook('GET(opportunity.importLastPhaseRegistrations)', function() use($app, $self) {
             ini_set('max_execution_time', 0);
-            $target_opportunity = self::getRequestedOpportunity();            
+            ignore_user_abort(true);
+            $target_opportunity = self::getRequestedOpportunity();
             $as_draft = !isset($this->data['sent']);
             $previous_phase = self::getPreviousPhase($target_opportunity);
 
-            $registrations = $self->importLastPhaseRegistrations($previous_phase, $target_opportunity, $as_draft);           
+            try {
+                $registrations = $self->importLastPhaseRegistrations($previous_phase, $target_opportunity, $as_draft);
+            } catch (ImportInProgressException $e) {
+                $this->errorJson($e->getMessage(), 409);
+            }
+
             if(count($registrations) < 1){
                 $this->errorJson(\MapasCulturais\i::__('Não há inscrições aprovadas fase anterior'), 400);
             }
 
-            $this->finish($registrations);
+            // apenas o total: as entidades foram desanexadas pelo em->clear() da importação
+            $this->finish(['imported' => count($registrations)]);
+        });
+
+        $app->hook('GET(opportunity.importLastPhaseRegistrationsProgress)', function() use($self) {
+            $target_opportunity = self::getRequestedOpportunity();
+            $target_opportunity->checkPermission('@control');
+            self::releaseSessionLock();
+
+            $this->json($self->getImportProgress(self::getPreviousPhase($target_opportunity), $target_opportunity));
         });
 
         // desliga a edição do campo principal de data quando vendo uma fase
@@ -908,10 +941,76 @@ class Module extends \MapasCulturais\Module{
     }
 
 
-    function importLastPhaseRegistrations(Opportunity $previous_phase, Opportunity $target_opportunity, $as_draft = false) {
+    /**
+     * Usa um advisory lock por fase de destino para impedir importações simultâneas (duplicidade de inscrições).
+     *
+     * @param bool $wait_for_lock aguarda a importação em andamento em vez de lançar ImportInProgressException
+     * @throws ImportInProgressException
+     */
+    function importLastPhaseRegistrations(Opportunity $previous_phase, Opportunity $target_opportunity, $as_draft = false, $wait_for_lock = false) {
         $app = App::i();
 
         $target_opportunity ->checkPermission('@control');
+
+        self::releaseSessionLock();
+
+        $target_opportunity_id = $target_opportunity->id;
+        $conn = $app->em->getConnection();
+
+        if ($wait_for_lock) {
+            $conn->fetchColumn('SELECT pg_advisory_lock(?, ?)', [self::importLockKey(), $target_opportunity_id]);
+        } else if (!$conn->fetchColumn('SELECT pg_try_advisory_lock(?, ?)', [self::importLockKey(), $target_opportunity_id])) {
+            throw new ImportInProgressException();
+        }
+
+        try {
+            return $this->_importLastPhaseRegistrations($previous_phase, $target_opportunity, $as_draft);
+        } finally {
+            try {
+                $conn->fetchColumn('SELECT pg_advisory_unlock(?, ?)', [self::importLockKey(), $target_opportunity_id]);
+            } catch (\Throwable $e) {
+                // não mascara a exceção original da importação; o lock é liberado quando a conexão fechar
+                $app->log->error("Falha ao liberar o lock da importação da oportunidade {$target_opportunity_id}: {$e->getMessage()}");
+            }
+        }
+    }
+
+    /**
+     * @return array{running: bool, imported: int, total: int}
+     */
+    function getImportProgress(Opportunity $previous_phase, Opportunity $target_opportunity) {
+        $conn = App::i()->em->getConnection();
+
+        $running = $conn->fetchColumn(
+            "SELECT EXISTS (
+                SELECT 1 FROM pg_locks
+                WHERE locktype = 'advisory' AND granted AND objsubid = 2
+                  AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
+                  AND classid = CAST(? AS integer) AND objid = CAST(? AS integer)
+            )",
+            [self::importLockKey(), $target_opportunity->id]
+        );
+
+        $counts = $conn->fetchAssoc(
+            "SELECT
+                (SELECT count(*) FROM registration WHERE opportunity_id = ? AND status = 10) AS total,
+                (SELECT count(DISTINCT r2.number) FROM registration r2
+                  WHERE r2.opportunity_id = ?
+                    AND r2.number IN (SELECT number FROM registration WHERE opportunity_id = ? AND status = 10)) AS imported",
+            [$previous_phase->id, $target_opportunity->id, $previous_phase->id]
+        );
+
+        return [
+            'running' => (bool) $running,
+            'imported' => (int) $counts['imported'],
+            'total' => (int) $counts['total'],
+        ];
+    }
+
+    protected function _importLastPhaseRegistrations(Opportunity $previous_phase, Opportunity $target_opportunity, $as_draft) {
+        $app = App::i();
+        $conn = $app->em->getConnection();
+        $target_opportunity_id = $target_opportunity->id;
 
         $dql = "
             SELECT
@@ -951,45 +1050,59 @@ class Module extends \MapasCulturais\Module{
         $total = count($registration_ids);
         $count = 0;
         $app->disableAccessControl();
-        foreach ($registration_ids as $registration_id){
-            $count++;
+        try {
+            foreach ($registration_ids as $registration_id){
+                $count++;
 
-            $r = $reg_repo->find($registration_id);
+                $r = $reg_repo->find($registration_id);
 
-            $app->log->debug("({$count}/{$total}) Importando inscrição {$r->number} para a oportunidade {$target_opportunity->name} ({$target_opportunity->id})");
+                // garante a idempotência mesmo se a lista acima ficar desatualizada
+                $already_imported = $conn->fetchColumn(
+                    'SELECT 1 FROM registration WHERE opportunity_id = ? AND number = ? LIMIT 1',
+                    [$target_opportunity_id, $r->number]
+                );
+                if ($already_imported) {
+                    $app->log->debug("({$count}/{$total}) Inscrição {$r->number} já importada para a oportunidade {$target_opportunity_id}, ignorando");
+                    $app->em->clear();
+                    continue;
+                }
 
-            $reg = new Entities\Registration;
-            $reg->__skipQueuingPCacheRecreation = true;
-            $reg->owner = $agent_repo->find($r->owner->id);
-            $reg->opportunity = $opp_repo->find($target_opportunity->id);
-            $reg->status = Entities\Registration::STATUS_DRAFT;
-            $reg->number = $r->number;
+                $app->log->debug("({$count}/{$total}) Importando inscrição {$r->number} para a oportunidade {$target_opportunity->name} ({$target_opportunity->id})");
 
-            $reg->previousPhaseRegistrationId = $r->id;
-            $reg->category = $r->category;
+                $reg = new Entities\Registration;
+                $reg->__skipQueuingPCacheRecreation = true;
+                $reg->owner = $agent_repo->find($r->owner->id);
+                $reg->opportunity = $opp_repo->find($target_opportunity->id);
+                $reg->status = Entities\Registration::STATUS_DRAFT;
+                $reg->number = $r->number;
+
+                $reg->previousPhaseRegistrationId = $r->id;
+                $reg->category = $r->category;
         
-            $reg->save(true);
+                $reg->save(true);
 
-            if(!$as_draft){
-                $reg->send();
-            }
-            $r->__skipQueuingPCacheRecreation = true;
-            $r->nextPhaseRegistrationId = $reg->id;
+                if(!$as_draft){
+                    $reg->send();
+                }
+                $r->__skipQueuingPCacheRecreation = true;
+                $r->nextPhaseRegistrationId = $reg->id;
 
-            $r->save(true);
+                $r->save(true);
            
-            $new_registrations[] = $reg;
+                $new_registrations[] = $reg;
 
-            $app->em->clear();
+                $app->em->clear();
+            }
+
+            $opp_repo->find($target_opportunity->id)->save(true);
+        
+            $app->applyHook('entity(OpportunityPhases).importLastPhaseRegistrations', [$previous_phase, &$new_registrations]);
+
+            $app->enqueueEntityToPCacheRecreation($target_opportunity);
+        } finally {
+            $app->enableAccessControl();
         }
 
-        $opp_repo->find($target_opportunity->id)->save(true);
-        
-        $app->applyHook('entity(OpportunityPhases).importLastPhaseRegistrations', [$previous_phase, &$new_registrations]);
-
-        $app->enqueueEntityToPCacheRecreation($target_opportunity);
-        $app->enableAccessControl();
-       
         return $new_registrations;
     }
 

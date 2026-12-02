@@ -303,7 +303,8 @@ class Module extends \MapasCulturais\Module
 
         });
 
-        $app->hook('entity(Opportunity).publishRegistrations:after', function () use ($app) {
+        // após o commit: o lock da importação não pode ser liberado com inscrições ainda não commitadas
+        $app->hook('entity(Opportunity).publishRegistrations:committed', function () use ($app) {
             if (! $this instanceof \MapasCulturais\Entities\ProjectOpportunity) {
                 return;
             }
@@ -321,7 +322,7 @@ class Module extends \MapasCulturais\Module
 
             $this->registerRegistrationMetadata();
 
-            $module->importLastPhaseRegistrations($this, $this->firstPhase->accountabilityPhase, true);
+            $module->importLastPhaseRegistrations($this, $this->firstPhase->accountabilityPhase, true, true);
         });
 
         // fecha os campos abertos pelo parecerista após o reenvio da prestação de contas
