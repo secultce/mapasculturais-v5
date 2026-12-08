@@ -81,15 +81,18 @@ return array(
             'label' => \MapasCulturais\i::__('CPF ou CNPJ'),
             'serialize' => function($value, $entity = null){
                 /**@var MapasCulturais\App $this */
-                $key = "hook:documento:{$entity}";
+                $key = "hook:agent-document:{$entity}";
                 if(!$this->rcache->contains($key)){
-                    if($entity->type && $entity->type->id == 1){
-                        $entity->cpf = $value;
-                    }else if($entity->type && $entity->type->id == 2){
-                        $entity->cnpj = $value;
-
+                    $this->rcache->save($key, 1);
+                    try {
+                        if($entity->type && $entity->type->id == 1){
+                            $entity->cpf = $value;
+                        }else if($entity->type && $entity->type->id == 2){
+                            $entity->cnpj = $value;
+                        }
+                    } finally {
+                        $this->rcache->delete($key);
                     }
-                   $this->rcache->save($key, 1);
                 }
 
                 return Utils::formatCnpjCpf($value);
@@ -102,12 +105,17 @@ return array(
             'label' => \MapasCulturais\i::__('CNPJ'),
             'serialize' => function($value, $entity = null){
                 /**@var MapasCulturais\App $this */
-                $key = "hook:cnpj:{$entity}";
+                $key = "hook:agent-document:{$entity}";
                 if(!$this->rcache->contains($key)){
-                    if($entity->type && $entity->type->id == 2){
-                        $entity->documento = $value;
-                    }
+                    // Bloqueia apenas chamadas recursivas, permitindo novas alterações.
                     $this->rcache->save($key, 1);
+                    try {
+                        if($entity->type && $entity->type->id == 2){
+                            $entity->documento = $value;
+                        }
+                    } finally {
+                        $this->rcache->delete($key);
+                    }
                 }
                 return Utils::formatCnpjCpf($value);
             },
@@ -128,13 +136,18 @@ return array(
             'private' => true,
             'label' => \MapasCulturais\i::__('CPF'),
             'serialize' => function($value, $entity = null){
-                $key = "hook:cpf:{$entity}";
+                $key = "hook:agent-document:{$entity}";
                 if(!$this->rcache->contains($key)){
                     /**@var MapasCulturais\App $this */
-                    if($entity->type && $entity->type->id == 1){
-                        $entity->documento = $value;
-                    }
+                    // Bloqueia apenas chamadas recursivas, permitindo novas alterações.
                     $this->rcache->save($key, 1);
+                    try {
+                        if($entity->type && $entity->type->id == 1){
+                            $entity->documento = $value;
+                        }
+                    } finally {
+                        $this->rcache->delete($key);
+                    }
                 }
                 return Utils::formatCnpjCpf($value);
             },

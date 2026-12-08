@@ -35,10 +35,10 @@ class Module extends \MapasCulturais\Module
 
         $module = $this;
         $app->hook("entity(Registration).save:finish", function() use($module, $app) {
-            
+
             foreach($module->entities as $entity) {
                 if ($entity->changedByRegistration) {
-                    $entity->save();
+                    $entity->save(true);
                 }
             }
         });
@@ -73,9 +73,9 @@ class Module extends \MapasCulturais\Module
             if(!isset($agent_fields[$agent_field_name])){
                 return;
             }
-            
+
             $agent_field = $agent_fields[$agent_field_name];
-            
+
             $registration_field_config['type'] = $agent_field['type'];
 
             if(isset($agent_field['options'])){
@@ -111,9 +111,9 @@ class Module extends \MapasCulturais\Module
             if(!isset($space_fields[$space_field_name])){
                 return;
             }
-            
+
             $space_field = $space_fields[$space_field_name];
-            
+
             $registration_field_config['type'] = $space_field['type'];
 
             if(isset($space_field['options'])){
@@ -139,7 +139,7 @@ class Module extends \MapasCulturais\Module
     function getAgentFields()
     {
         $agent_fields = ['name', 'shortDescription', 'longDescription', '@location', '@terms:area', '@links'];
-        
+
         $definitions = Agent::getPropertiesMetadata();
         foreach ($definitions as $key => $def) {
             $def = (object) $def;
@@ -147,28 +147,28 @@ class Module extends \MapasCulturais\Module
                 $agent_fields[] = $key;
             }
         }
-        
+
         return $agent_fields;
     }
 
     function getSpaceFields()
     {
         $space_fields = ['name', 'shortDescription', 'longDescription', '@type', '@location', '@terms:area', '@links'];
-        
+
         $definitions = Space::getPropertiesMetadata();
-        
+
         foreach ($definitions as $key => $def) {
             $def = (object) $def;
             if ($def->isMetadata && $def->available_for_opportunities) {
                 $space_fields[] = $key;
             }
         }
-        
+
         return $space_fields;
     }
 
     function getRegistrationFieldTypesDefinitions()
-    {   
+    {
         $module = $this;
         $app = App::i();
 
@@ -395,7 +395,7 @@ class Module extends \MapasCulturais\Module
                             $disable_access_control = true;
                             $app->disableAccessControl();
                         }
-                        
+
                         $result = $module->fetchFromEntity($registration->owner, $value, $registration, $metadata_definition);
 
                         if($disable_access_control) {
@@ -404,7 +404,7 @@ class Module extends \MapasCulturais\Module
                     }
 
                     return $result;
-                }   
+                }
             ],
             [
                 'slug' => 'agent-collective-field',
@@ -430,23 +430,23 @@ class Module extends \MapasCulturais\Module
                             $disable_access_control = true;
                             $app->disableAccessControl();
                         }
-    
+
                         $agent = $registration->getRelatedAgents('coletivo');
-    
+
                         if($agent){
                             $result = $module->fetchFromEntity($agent[0], $value, $registration, $metadata_definition);
                         } else {
                             $result = json_decode($value);
                         }
-    
+
                         if($disable_access_control) {
                             $app->enableAccessControl();
                         }
-    
+
                     }
 
                     return $result;
-                }   
+                }
             ],
             [
                 'slug' => 'space-field',
@@ -468,26 +468,26 @@ class Module extends \MapasCulturais\Module
                         $result = json_decode($value);
                     } else {
                         $disable_access_control = false;
-                    
+
                         if($registration->canUser('viewPrivateData')){
                             $disable_access_control = true;
                             $app->disableAccessControl();
                         }
-    
+
                         $space_relation = $registration->getSpaceRelation();
                         if($space_relation){
                             $result = $module->fetchFromEntity($space_relation->space, $value, $registration, $metadata_definition);
                         } else {
                             $result = json_decode($value);
                         }
-    
+
                         if($disable_access_control) {
                             $app->enableAccessControl();
                         }
                     }
 
                     return $result;
-                }   
+                }
             ],
         ];
 
@@ -496,6 +496,14 @@ class Module extends \MapasCulturais\Module
 
     function saveToEntity(Entity $entity, $value, Registration $registration=null, Metadata $metadata_definition=null)
     {
+        $entity_field = $metadata_definition->config['registrationFieldConfiguration']->config['entityField'] ?? null;
+        // Links vazios representam uma exclusão explícita; outros campos vazios
+        // não devem apagar os dados do agente. Zero e false são valores válidos.
+        $clear_links = $entity_field === '@links' && ($value === null || $value === []);
+        if ($entity instanceof Agent && !$clear_links && $this->isEmptyAgentFieldValue($value)) {
+            return json_encode($value);
+        }
+
         if (isset($metadata_definition->config['registrationFieldConfiguration']->config['entityField'])) {
             $app = App::i();
             $entity_field = $metadata_definition->config['registrationFieldConfiguration']->config['entityField'];
@@ -505,22 +513,25 @@ class Module extends \MapasCulturais\Module
                     // this order of coordinates is required by the EntityGeoLocation trait's setter
                     $entity->location = [$value["location"]["longitude"], $value["location"]["latitude"]];
                 }
-                $entity->endereco = $value["endereco"] ?? "";
-                $entity->En_CEP = $value["En_CEP"] ?? "";
-                $entity->En_Nome_Logradouro = $value["En_Nome_Logradouro"] ?? "";
-                $entity->En_Num = $value["En_Num"] ?? "";
-                $entity->En_Complemento = $value["En_Complemento"] ?? "";
-                $entity->En_Bairro = $value["En_Bairro"] ?? "";
-                $entity->En_Municipio = $value["En_Municipio"] ?? "";
-                $entity->En_Estado = $value["En_Estado"] ?? "";
+                foreach (['endereco', 'En_CEP', 'En_Nome_Logradouro', 'En_Num', 'En_Complemento', 'En_Bairro', 'En_Municipio', 'En_Estado'] as $address_field) {
+                    // Preserve componentes ausentes, mas permita limpar os enviados.
+                    if ($entity instanceof Agent && !array_key_exists($address_field, $value)) {
+                        continue;
+                    }
+                    $entity->$address_field = $value[$address_field] ?? '';
+                }
                 if (isset($value["En_Pais"])) {
                     $entity->En_Pais = $value["En_Pais"];
                 }
-                $entity->publicLocation = !empty($value['publicLocation']);
+                if (!($entity instanceof Agent) || isset($value['publicLocation'])) {
+                    $entity->publicLocation = !empty($value['publicLocation']);
+                }
 
             } else if($entity_field == '@terms:area') {
                 $entity->terms['area'] = $value;
             } else if($entity_field == '@links') {
+                // O formulário serializa a coleção vazia como null.
+                $value = $value ?? [];
                 $savedMetaList = $entity->getMetaLists();
 
                 foreach ($savedMetaList as $savedMetaListGroup) {
@@ -528,8 +539,8 @@ class Module extends \MapasCulturais\Module
                         $matchedItem=false;
                         if(is_array($value)){
                             foreach ($value as $key => $itemValue) {
-                               
-                                if(empty($itemValue->value)){                            
+
+                                if(empty($itemValue->value)){
                                     continue;
                                 }
                                 if( $savedMetaListObject->value == $itemValue->value){
@@ -537,12 +548,12 @@ class Module extends \MapasCulturais\Module
                                     unset($value[$key]);
                                     $savedMetaListObject->title=$itemValue->title;
                                     $savedMetaListObject->save(true);
-                                }   
+                                }
                             }
                         }
                         if ($matchedItem == false){
                             $savedMetaListObject->delete(true);
-                        }                    
+                        }
                     }
                 }
                 foreach ($value as $itemArray) {
@@ -563,7 +574,7 @@ class Module extends \MapasCulturais\Module
             } else {
                 $entity->$entity_field = $value;
             }
-            
+
             // só salva na entidade se salvou na inscrição
             $entity->changedByRegistration = true;
             $this->entities["$entity"] = $entity;
@@ -572,11 +583,16 @@ class Module extends \MapasCulturais\Module
         return json_encode($value);
     }
 
+    private function isEmptyAgentFieldValue($value): bool
+    {
+        return $value === null || $value === [] || (is_string($value) && trim($value) === '');
+    }
+
     function fetchFromEntity (Entity $entity, $value, Registration $registration = null, Metadata $metadata_definition = null)
     {
         if (isset($metadata_definition->config['registrationFieldConfiguration']->config['entityField'])) {
             $entity_field = $metadata_definition->config['registrationFieldConfiguration']->config['entityField'];
-            
+
             if($entity_field == '@location'){
 
                 if($entity->En_Nome_Logradouro && $entity->En_Num && $entity->En_Municipio && $entity->En_Estado) {
