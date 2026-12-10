@@ -2,6 +2,38 @@
     "use strict";
     var module = angular.module('entity.module.opportunity', ['ngSanitize', 'checklist-model','infinite-scroll']);
 
+    module.directive('registrationFieldInput', function () {
+        return {
+            restrict: 'A',
+            require: 'ngModel',
+            link: function (scope, element, attrs, ngModel) {
+                // Máscaras e preenchimento automático podem alterar o input sem
+                // disparar o evento que atualiza o modelo do Angular.
+                function commitValue() {
+                    function updateModel() {
+                        var value = element.val();
+                        if (value !== ngModel.$viewValue) {
+                            ngModel.$setViewValue(value);
+                        }
+                        ngModel.$commitViewValue();
+                    }
+
+                    if (scope.$root.$$phase) {
+                        updateModel();
+                    } else {
+                        scope.$apply(updateModel);
+                    }
+                }
+
+                element.on('change.registrationFieldInput blur.registrationFieldInput', commitValue);
+                scope.$on('registration:commitFields', commitValue);
+                scope.$on('$destroy', function () {
+                    element.off('.registrationFieldInput');
+                });
+            }
+        };
+    });
+
     module.config(['$httpProvider', function ($httpProvider) {
         $httpProvider.defaults.headers.post['Content-Type'] = 'application/x-www-form-urlencoded;charset=utf-8';
         $httpProvider.defaults.headers.common["X-Requested-With"] = 'XMLHttpRequest';
@@ -1247,19 +1279,22 @@ module.controller('RegistrationFieldsController', ['$scope', '$rootScope', '$int
     $scope.data.editableEntity = {
         id: MapasCulturais.registration.id
     };
-    $scope.saveField = function (field, value, delay) {
-        
-        if(field.fieldType === "agent-owner-field") {
+
+    function serializeFieldValue(field, value) {
+        if (field.fieldType === 'agent-owner-field') {
             var definition = MapasCulturais.EntitiesDescription.agent[field.config.entityField];
-            if(definition?.type == "multiselect"){
-                value = value.join(";");
+            if (definition?.type === 'multiselect' && Array.isArray(value)) {
+                value = value.join(';');
             }
         }
 
+        return value !== undefined ? JSON.parse(angular.toJson(value)) : null;
+    }
 
+    $scope.saveField = function (field, value, delay) {
         delete field.error;
 
-        $scope.data.editableEntity[field.fieldName] = value !== undefined ? JSON.parse(angular.toJson(value)) : null;
+        $scope.data.editableEntity[field.fieldName] = serializeFieldValue(field, value);
 
         $timeout.cancel(saveTimeout);
         
@@ -1350,6 +1385,13 @@ module.controller('RegistrationFieldsController', ['$scope', '$rootScope', '$int
     };
 
     $scope.saveRegistration = function () {
+        $scope.$broadcast('registration:commitFields');
+        $timeout.cancel(saveTimeout);
+        $scope.data.fields.forEach(function (field) {
+            if (Object.prototype.hasOwnProperty.call($scope.data.editableEntity, field.fieldName)) {
+                $scope.data.editableEntity[field.fieldName] = serializeFieldValue(field, $scope.entity[field.fieldName]);
+            }
+        });
         return RegistrationService.updateFields($scope.data.editableEntity).success(function () {
         }).error(function (req, status) {
             if (status == 400) {

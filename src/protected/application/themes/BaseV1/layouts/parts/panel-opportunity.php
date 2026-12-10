@@ -59,7 +59,7 @@ if ($registration['to'] instanceof DateTime) {
             <a class="btn btn-small btn-success" href="<?php echo $entity->archiveUrl; ?>"><?php \MapasCulturais\i::_e("arquivar"); ?></a>
 
         <?php elseif ($entity->status === \MapasCulturais\Entities\Opportunity::STATUS_DRAFT) : ?>
-            <a class="btn btn-small btn-warning" href="<?php echo $entity->publishUrl; ?>"><?php \MapasCulturais\i::_e("publicar"); ?></a>
+            <a class="btn btn-small btn-warning" href="<?php echo $entity->publishUrl; ?>" onclick="return confirm('<?php \MapasCulturais\i::esc_attr_e('Deseja publicar esta oportunidade? Ela ficará disponível publicamente.'); ?>');"><?php \MapasCulturais\i::_e("publicar"); ?></a>
             <a class="btn btn-small btn-danger" href="<?php echo $entity->deleteUrl; ?>"><?php \MapasCulturais\i::_e("excluir"); ?></a>
 
         <?php elseif ($entity->status === \MapasCulturais\Entities\Opportunity::STATUS_ARCHIVED) : ?>

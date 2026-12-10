@@ -64,6 +64,8 @@ class Opportunity extends EntityController {
                 $emconfig->save(true);
             });
             $this->entityClassName = $class;
+            $data = $data ?? $this->postData;
+            $data['status'] = Entities\Opportunity::STATUS_DRAFT;
             parent::POST_index($data);
         }
     }
@@ -221,25 +223,27 @@ class Opportunity extends EntityController {
 
         } else {
 
-            if (!isset($this->urlData['output']) || $this->urlData['output'] == 'xls') {
-                $response = $app->response();
-                $response['Content-Encoding'] = 'UTF-8';
-                $response['Content-Type'] = 'application/force-download';
-                $response['Content-Disposition'] = 'attachment; filename=' . $filename . '.xls';
-                $response['Pragma'] = 'no-cache';
-
-                $app->contentType('application/vnd.ms-excel; charset=UTF-8');
-            }
-
             ob_start();
             $this->partial($view, $view_params);
             $output = ob_get_clean();
-            echo mb_convert_encoding($output, "HTML-ENTITIES", "UTF-8");
 
+            if (!isset($this->urlData['output']) || in_array($this->urlData['output'], ['xls', 'xlsx'])) {
+                $xlsx = \MapasCulturais\Utils::htmlTableToXlsx($output, i::__('Avaliações'));
+
+                $response = $app->response();
+                $response['Content-Type'] = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+                $response['Content-Disposition'] = 'attachment; filename="' . $filename . '.xlsx"';
+                $response['Content-Length'] = strlen($xlsx);
+                $response['Pragma'] = 'no-cache';
+                $response->body($xlsx);
+                return;
+            }
+
+            $app->contentType('text/html; charset=UTF-8');
+            echo $output;
         }
 
     }
-
 
     function API_findByUserApprovedRegistration(){
         ini_set('max_execution_time', 0);
@@ -355,19 +359,19 @@ class Opportunity extends EntityController {
 
         $_opportunity = $opportunity;
         $opportunity_tree = [];
-        
+
         while($_opportunity && ($parent = $app->modules['OpportunityPhases']->getPreviousPhase($_opportunity))){
             $opportunity_tree[] = $parent;
-            $_opportunity = $parent;           
+            $_opportunity = $parent;
         }
         $opportunity_tree = array_reverse($opportunity_tree);
-      
+
         $last_query_ids = null;
 
-        $select_values = [];       
+        $select_values = [];
 
         foreach($opportunity_tree as $current){
-          
+
             $app->controller('registration')->registerRegistrationMetadata($current);
             $cdata = ['opportunity' => "EQ({$current->id})", '@select' => 'id,previousPhaseRegistrationId'];
 
@@ -434,7 +438,7 @@ class Opportunity extends EntityController {
                 $data['status'] = 'IN(10,8)';
             }
         }
-        
+
         $query = new ApiQuery('MapasCulturais\Entities\Registration', $data, false, false, $opportunity->publishedRegistrations);
         // Lista das inscrições
         $registrations = $query->listRegistration();
@@ -450,14 +454,14 @@ class Opportunity extends EntityController {
                 foreach($reg as $key => $val){
                     if(is_null($val) && isset($values[$key])){
                         $reg[$key] = $values[$key];
-                    }                   
+                    }
                 }
             }
         }
-       
+
         if(in_array('consolidatedResult', $query->selecting)){
             /* @TODO: considerar parâmetro @order da api */
-            
+
             usort($registrations, function($e1, $e2) use($em){
                 return $em->cmpValues($e1['consolidatedResult'], $e2['consolidatedResult']) * -1;
             });
@@ -554,7 +558,7 @@ class Opportunity extends EntityController {
                 JOIN p.owner r WITH r.opportunity = :opp
                 JOIN p.user u
                 INNER JOIN u.profile a WITH a.id IN (:aids)
-            WHERE 
+            WHERE
                 p.action = 'viewPrivateData' AND
                 r.id IN ({$registration_ids})
 
@@ -684,14 +688,14 @@ class Opportunity extends EntityController {
                 LEFT JOIN registration_evaluation re ON
                     r.id = re.registration_id
                     AND re.user_id = :user_id
-                INNER JOIN agent a ON 
+                INNER JOIN agent a ON
                     a.id = r.agent_id
             WHERE
                 r.status > 0
                 AND r.opportunity_id = :opportunity_id
                 AND r.id NOT IN (
-                    SELECT registration_id 
-                    FROM registration_evaluation 
+                    SELECT registration_id
+                    FROM registration_evaluation
                     WHERE user_id = :user_id
                 )
             ORDER BY
@@ -719,7 +723,7 @@ class Opportunity extends EntityController {
                 LEFT JOIN registration_evaluation re ON
                     r.id = re.registration_id
                     AND re.user_id = :user_id
-                INNER JOIN agent a ON 
+                INNER JOIN agent a ON
                     a.id = r.agent_id
             WHERE
                 r.status > 0
@@ -791,9 +795,9 @@ class Opportunity extends EntityController {
         $params = ['opp' => $opportunity->id];
 
         $queryNumberOfResults = $conn->fetchColumn("
-            SELECT count(*) 
-            FROM evaluations 
-            WHERE 
+            SELECT count(*)
+            FROM evaluations
+            WHERE
                 opportunity_id = :opp AND
                 valuer_user_id IN({$users})
         ", $params);
@@ -850,9 +854,9 @@ class Opportunity extends EntityController {
         $registration_ids = implode(",", $registrations_query->findIds() ?: [-1]);
 
         $evaluations = $conn->fetchAll("
-            SELECT 
-                registration_id, 
-                evaluation_id, 
+            SELECT
+                registration_id,
+                evaluation_id,
                 valuer_agent_id
             FROM evaluations
             WHERE
@@ -862,8 +866,8 @@ class Opportunity extends EntityController {
                 $sql_status
             ORDER BY registration_sent_timestamp, valuer_user_id ASC
         ", $params);
-        
-        
+
+
         $registration_ids = array_filter(array_unique(array_map(function($r) { return $r['registration_id']; }, $evaluations)));
         $evaluations_ids = array_filter(array_unique(array_map(function($r) { return $r['evaluation_id']; }, $evaluations)));
 
@@ -913,20 +917,20 @@ class Opportunity extends EntityController {
         $conn = $app->em->getConnection();
 
         $conn->executeQuery("
-            UPDATE 
+            UPDATE
                 registration
             SET
                 consolidated_result = '0'
             WHERE
                 opportunity_id = :opp AND
                 id IN (
-                    SELECT registration_id 
+                    SELECT registration_id
                     FROM registration_evaluation
                 )
         ", ['opp' => $opportunity->id]);
 
         $evaluations = $conn->fetchAll("
-            SELECT re.id, r.number 
+            SELECT re.id, r.number
             FROM registration_evaluation re, registration r
             WHERE
                 r.id = re.registration_id AND
