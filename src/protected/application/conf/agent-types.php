@@ -5,6 +5,27 @@
 
 use MapasCulturais\Utils;
 
+// Compartilha a sincronização e a proteção contra chamadas recursivas dos documentos.
+$serialize_agent_document = function (array $fields_by_type) {
+    return function ($value, $entity = null) use ($fields_by_type) {
+        /** @var MapasCulturais\App $this */
+        $key = "hook:agent-document:{$entity}";
+        if (!$this->rcache->contains($key)) {
+            $this->rcache->save($key, 1);
+            try {
+                if ($entity->type && isset($fields_by_type[$entity->type->id])) {
+                    $field = $fields_by_type[$entity->type->id];
+                    $entity->$field = $value;
+                }
+            } finally {
+                $this->rcache->delete($key);
+            }
+        }
+
+        return Utils::formatCnpjCpf($value);
+    };
+};
+
 return array(
     'metadata' => array(
         'nomeCompleto' => array(
@@ -79,51 +100,19 @@ return array(
         'documento' => array(
             'private' => true,
             'label' => \MapasCulturais\i::__('CPF ou CNPJ'),
-            'serialize' => function($value, $entity = null){
-                /**@var MapasCulturais\App $this */
-                $key = "hook:agent-document:{$entity}";
-                if(!$this->rcache->contains($key)){
-                    $this->rcache->save($key, 1);
-                    try {
-                        if($entity->type && $entity->type->id == 1){
-                            $entity->cpf = $value;
-                        }else if($entity->type && $entity->type->id == 2){
-                            $entity->cnpj = $value;
-                        }
-                    } finally {
-                        $this->rcache->delete($key);
-                    }
-                }
-
-                return Utils::formatCnpjCpf($value);
-            },
+            'serialize' => $serialize_agent_document([1 => 'cpf', 2 => 'cnpj']),
             'available_for_opportunities' => true
         ),
 
         'cnpj' => array(
             'private' => true,
             'label' => \MapasCulturais\i::__('CNPJ'),
-            'serialize' => function($value, $entity = null){
-                /**@var MapasCulturais\App $this */
-                $key = "hook:agent-document:{$entity}";
-                if(!$this->rcache->contains($key)){
-                    // Bloqueia apenas chamadas recursivas, permitindo novas alterações.
-                    $this->rcache->save($key, 1);
-                    try {
-                        if($entity->type && $entity->type->id == 2){
-                            $entity->documento = $value;
-                        }
-                    } finally {
-                        $this->rcache->delete($key);
-                    }
-                }
-                return Utils::formatCnpjCpf($value);
-            },
+            'serialize' => $serialize_agent_document([2 => 'documento']),
             'unserialize' => function($value, $entity) {
                 if (!$value && $entity->type->id == 2) {
                     $value = $entity->documento;
                 }
-    
+
                 return Utils::formatCnpjCpf($value);
             },
             'validations' => array(
@@ -135,22 +124,7 @@ return array(
         'cpf' => array(
             'private' => true,
             'label' => \MapasCulturais\i::__('CPF'),
-            'serialize' => function($value, $entity = null){
-                $key = "hook:agent-document:{$entity}";
-                if(!$this->rcache->contains($key)){
-                    /**@var MapasCulturais\App $this */
-                    // Bloqueia apenas chamadas recursivas, permitindo novas alterações.
-                    $this->rcache->save($key, 1);
-                    try {
-                        if($entity->type && $entity->type->id == 1){
-                            $entity->documento = $value;
-                        }
-                    } finally {
-                        $this->rcache->delete($key);
-                    }
-                }
-                return Utils::formatCnpjCpf($value);
-            },
+            'serialize' => $serialize_agent_document([1 => 'documento']),
             'unserialize' => function($value, $entity) {
                 if (!$value) {
                     $value = $entity->documento;
@@ -188,7 +162,7 @@ return array(
                $this->hook("entity(<<*>>).save:before", function() use ($entity){
                     /** @var MapasCulturais\Entity $entity */
                     if($this->equals($entity)){
-                        $this->idoso = 1; 
+                        $this->idoso = 1;
                     }
                });
                return (new DateTime($value))->format("Y-m-d");
@@ -267,12 +241,12 @@ return array(
             ),
             'available_for_opportunities' => true
         ),
-        
-        
-        
-        
-        
-        
+
+
+
+
+
+
         'emailPublico' => array(
             'label' => \MapasCulturais\i::__('Email Público'),
             'validations' => array(
@@ -333,7 +307,7 @@ return array(
             'label' => \MapasCulturais\i::__('Endereço'),
             'type' => 'text'
         ),
-                    
+
         'En_CEP' => [
             'label' => \MapasCulturais\i::__('CEP'),
             'private' => function(){

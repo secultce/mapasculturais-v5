@@ -524,7 +524,8 @@ class Module extends \MapasCulturais\Module
                     $entity->En_Pais = $value["En_Pais"];
                 }
                 if (!($entity instanceof Agent) || isset($value['publicLocation'])) {
-                    $entity->publicLocation = !empty($value['publicLocation']);
+                    // Requisições de formulário enviam booleanos como strings.
+                    $entity->publicLocation = filter_var($value['publicLocation'] ?? false, FILTER_VALIDATE_BOOLEAN);
                 }
 
             } else if($entity_field == '@terms:area') {
