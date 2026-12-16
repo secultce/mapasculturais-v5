@@ -1222,6 +1222,12 @@ module.controller('RegistrationFieldsController', ['$scope', '$rootScope', '$int
 
     var labels = MapasCulturais.gettext.moduleOpportunity;
 
+    const isPreview = MapasCulturais.request.action === 'preview';
+
+    function registrationAction(previewMessage, action) {
+        return isPreview ? () => McMessages.error(labels.previewTitle, previewMessage) : action;
+    }
+
     $scope.uploadUrl = registrationsUrl.create('upload', MapasCulturais.registration.id);
 
     $scope.maxUploadSizeFormatted = MapasCulturais.maxUploadSizeFormatted;
@@ -1295,6 +1301,11 @@ module.controller('RegistrationFieldsController', ['$scope', '$rootScope', '$int
         delete field.error;
 
         $scope.data.editableEntity[field.fieldName] = serializeFieldValue(field, value);
+        scheduleAutosave();
+    };
+
+    function scheduleAutosave() {
+        if (isPreview) return;
 
         $timeout.cancel(saveTimeout);
         
@@ -1311,11 +1322,11 @@ module.controller('RegistrationFieldsController', ['$scope', '$rootScope', '$int
         $('#editable-entity .controles').html('<a class="btn btn-default validate-and-save-registration-btn" rel="noopener noreferrer">Validar e salvar inscrição</a> <a class="btn btn-primary" id="send-registration-btn" rel="noopener noreferrer">Enviar inscrição</a>');
         if(!$('#editable-entity .js-save-registration').data('registration')) {
             $('#editable-entity .js-save-registration').data('registration', true);
-            $('#editable-entity .js-save-registration').click(function(e) {
+            $('#editable-entity .js-save-registration').click(registrationAction(labels.previewSave, function(e) {
                 $scope.saveRegistration();
-            });
+            }));
 
-            $('#editable-entity .validate-and-save-registration-btn').click(function(e) {
+            $('#editable-entity .validate-and-save-registration-btn').click(registrationAction(labels.previewSave, function(e) {
                 $scope.saveRegistration().success(function(){
                     $scope.validateRegistration().success(function(){
                         $scope.scrollToError();
@@ -1325,7 +1336,7 @@ module.controller('RegistrationFieldsController', ['$scope', '$rootScope', '$int
                         $scope.scrollToError();
                     });
                 });
-            });
+            }));
 
             $('#send-registration-btn').on('click', () => {
                 $scope.sendRegistration();
@@ -1420,24 +1431,21 @@ module.controller('RegistrationFieldsController', ['$scope', '$rootScope', '$int
     }
 
     $scope.setRegistrationOwner = function(agent){
-
-        $scope.data.editableEntity['ownerId'] = agent.id;
-        $timeout.cancel(saveTimeout);
-        
-        saveTimeout = $timeout(function(){
-            $scope.saveRegistration();
-        }, MapasCulturais.registrationAutosaveTimeout);
-        
+        $scope.data.editableEntity.ownerId = agent.id;
+        scheduleAutosave();
         replaceRegistrationAgentBy('owner', agent);
 
         EditBox.close('editbox-select-registration-owner');
     };            
 
     $scope.setRegistrationAgent = function(entity, attrs){
-        if(attrs.name === 'owner'){
-            $scope.setRegistrationOwner(entity);
-            return;
+        if (attrs.name === 'owner') {
+            return $scope.setRegistrationOwner(entity);
         }
+        return addRelatedAgent(entity, attrs);
+    };
+
+    const addRelatedAgent = registrationAction(labels.previewAgent, function(entity, attrs){
         var editBoxId = 'editbox-select-registration-' + attrs.name;
         RelatedAgentsService.create(attrs.name, entity.id).success(function(response){
             if(response.agent.avatar && response.agent.avatar.avatarSmall){
@@ -1448,9 +1456,9 @@ module.controller('RegistrationFieldsController', ['$scope', '$rootScope', '$int
             if(response.status > 0)
                 MapasCulturais.Messages.success(labels['changesSaved']);
         });
-    };
+    });
 
-    $scope.unsetRegistrationAgent = function(entityId, groupName){
+    $scope.unsetRegistrationAgent = registrationAction(labels.previewAgent, function(entityId, groupName){
         if(groupName === 'owner')
             return null;
 
@@ -1463,9 +1471,9 @@ module.controller('RegistrationFieldsController', ['$scope', '$rootScope', '$int
             }
             EditBox.close(editBoxId);
         });
-    };
+    });
 
-    $scope.setSpaceRelation = function(entity, attrs){
+    $scope.setSpaceRelation = registrationAction(labels.previewSpace, function(entity, attrs){
         var baseUrl = MapasCulturais.baseURL.substr(-1) === '/' ?  MapasCulturais.baseURL : MapasCulturais.baseURL + '/',
             editBoxId = 'editbox-select-registration-space-relation',
             controllerId = null,
@@ -1501,9 +1509,9 @@ module.controller('RegistrationFieldsController', ['$scope', '$rootScope', '$int
                 error(function(response, status){
                     $rootScope.$emit('error', { message: "Cannot create related space", response: response, status: status });
                 });
-        };
+    });
 
-    $scope.unsetRegistrationSpace = function(registrationEntity, attrs){
+    $scope.unsetRegistrationSpace = registrationAction(labels.previewSpace, function(registrationEntity, attrs){
         var baseUrl = MapasCulturais.baseURL.substr(-1) === '/' ?  MapasCulturais.baseURL : MapasCulturais.baseURL + '/',
             controllerId = null,
             controllerName = 'removeSpaceRelation',
@@ -1529,7 +1537,7 @@ module.controller('RegistrationFieldsController', ['$scope', '$rootScope', '$int
             error(function(data, status){
                 $rootScope.$emit('error', { message: "Cannot remove related space", data: data, status: status });
             });
-    }
+    });
 
     $('#editbox-select-registration-owner').on('open', function () {
         if (!adjustingBoxPosition)
@@ -1654,8 +1662,7 @@ module.controller('RegistrationFieldsController', ['$scope', '$rootScope', '$int
         },10);
     };
 
-    $scope.sendRegistration = function(redirectUrl = false, isAccountability = false){
-        var labels = MapasCulturais.gettext.moduleOpportunity;
+    $scope.sendRegistration = registrationAction(labels.previewSend, function(redirectUrl = false, isAccountability = false){
         $timeout.cancel(saveTimeout); 
 
         $scope.saveRegistration().success(function(){
@@ -1730,7 +1737,7 @@ module.controller('RegistrationFieldsController', ['$scope', '$rootScope', '$int
         .error(function(r) {
             $scope.validateRegistration();
         });;
-    };
+    });
 
     $scope.removeFieldErrors = function(fieldName) {
         if($scope.entityErrors) {
@@ -1792,7 +1799,7 @@ module.controller('RegistrationFieldsController', ['$scope', '$rootScope', '$int
         fieldsByName[e.fieldName] = e;
     });
 
-    $scope.sendFile = function(attrs){
+    $scope.sendFile = registrationAction(labels.previewAttachment, function(attrs){
         $('.carregando-arquivo').show();
         $('.submit-attach-opportunity').hide();
 
@@ -1808,7 +1815,7 @@ module.controller('RegistrationFieldsController', ['$scope', '$rootScope', '$int
                 } 
             });
         }
-    };
+    });
 
     $scope.openFileEditBox = function(id, index, event){
         EditBox.open('editbox-file-'+id, event);

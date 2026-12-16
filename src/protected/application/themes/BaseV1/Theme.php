@@ -2077,6 +2077,12 @@ class Theme extends MapasCulturais\Theme {
 
         $this->enqueueScript('app', 'entity.module.opportunity', 'js/ng.entity.module.opportunity.js', array('ng-mapasculturais'));
         $this->localizeScript('moduleOpportunity', [
+            'previewTitle' => i::__('Pré-visualização da ficha de inscrição'),
+            'previewAttachment' => i::__('Não é possível enviar anexos na pré-visualização.'),
+            'previewSave' => i::__('Não é possível validar ou salvar a inscrição na pré-visualização.'),
+            'previewSend' => i::__('Não é possível enviar a inscrição na pré-visualização.'),
+            'previewAgent' => i::__('Não é possível adicionar ou remover agentes vinculados na pré-visualização.'),
+            'previewSpace' => i::__('Não é possível alterar o espaço na pré-visualização.'),
             'unexpectedError'    => i::__('Um erro inesperado aconteceu.'),
             'allCategories' => i::__('Todas as categorias'),
             'selectFieldType' =>  i::__('Selecione o tipo de campo'),
