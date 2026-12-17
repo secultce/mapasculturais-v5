@@ -67,18 +67,7 @@
         <p>
             <br>
         </p>
-        <p>
-            Segundo a Lei no 18.012, de 01 de abril de 2022, o Art. 73:
-        </p>
-        <p>
-            § 3o. O agente público responsável pela análise do Relatório de Execução do Objeto
-            deverá elaborar parecer técnico em que se manifestará:
-        </p>
-        <p>
-            I - pela conclusão de que houve o cumprimento integral do objeto ou pela suficiência
-            do cumprimento parcial, devidamente justificada, e providenciará imediato
-            encaminhamento do processo à autoridade julgadora;
-        </p>
+        <?php $this->part('multi/tado-legal'); ?>
         <div style="padding: 5px;">
             <p>
                 <strong> - CONCLUSÃO - </strong>
@@ -95,52 +84,15 @@
     </tbody>
 </table>
 
-<?php 
-    if( ($app->view->regObject['tado']->nameManager !== null)):
-        //Em ocasioes que o gestor é adicionado e depois removido
-        if($app->view->regObject['tado']->nameManager !== '') :
-?>
-<div>
-    <p>
-        <br>
-    </p>
-</div>
-<table  style="width: 100%">
-    <tbody>
-    <tr style="width: 100%">
-        <td class="title-bold"> COORDENADOR FINALÍSTICO :</td>
-    </tr>
-    <tr style="width: 100%">
-      <td class="title-bold" style="width: 50%">
-        NOME:
-      </td>
-      <td  class="title-bold" style="width: 50%">
-        CPF:
-      </td>
-    </tr>
-    <tr style="width: 100%">
-        <td class="" style="width: 50%">
-            <?= $app->view->regObject['tado']->nameManager; ?>
-        </td>
-        <td style="width: 50%">
-            <?= $app->view->regObject['tado']->cpfManager; ?>
-        </td>
-    </tr>
-    <tr>
-        <td>
-            <br>
-        </td>
-    </tr>
-    <tr style="width: 100%;">
-        <td style="width: 100%;border-bottom: 1px solid black" colspan="2">
-            <p>
-            Assinatura:
-            </p>
-        </td>
-    </tr>
-    </tbody>
-</table>
-<?php 
-    endif;
-        endif; 
-?>
+<?php if ($tado->nameManager !== null && $tado->nameManager !== '') : ?>
+    <table style="width: 100%">
+        <tbody>
+        <tr>
+            <td class="title-bold">COORDENADOR FINALÍSTICO :</td>
+        </tr>
+        <tr>
+            <td><?= htmlspecialchars($tado->nameManager, ENT_QUOTES, 'UTF-8'); ?></td>
+        </tr>
+        </tbody>
+    </table>
+<?php endif; ?>

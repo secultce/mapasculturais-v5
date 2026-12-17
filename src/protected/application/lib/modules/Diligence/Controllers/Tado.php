@@ -93,7 +93,6 @@ class Tado extends \MapasCulturais\Controller
             $tado->status           = $this->data['status'];
             $tado->agentSignature   = $app->auth->getAuthenticatedUser()->profile;
             $tado->nameManager      = $this->data['nameManager'];
-            $tado->cpfManager       = $this->data['cpfManager'];
 
             $entity = self::saveEntity($tado);
             if ($entity["entityId"]) {
@@ -125,7 +124,6 @@ class Tado extends \MapasCulturais\Controller
         $tado->agentSignature   = $app->auth->getAuthenticatedUser()->profile;
         $tado->status           = $request->data['status'];
         $tado->nameManager      = $request->data['nameManager'];
-        $tado->cpfManager       = $request->data['cpfManager'];
         $entity = self::saveEntity($tado);
 
         self::sendNotificationTagoGeneration();

@@ -197,6 +197,7 @@ class Utils {
             'avaliador' => 'fiscal',
             'Avaliadores' => 'Fiscais',
             'avaliadores' => 'fiscais',
+            'Finalizar Avaliação e Avançar' => 'Finalizar Análise e Avançar',
             'Avaliação' => 'Monitoramento',
             'avaliação' => 'monitoramento',
             'a avaliação' => 'o monitoramento',
