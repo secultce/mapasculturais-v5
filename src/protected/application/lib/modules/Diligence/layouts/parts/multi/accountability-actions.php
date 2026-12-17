@@ -30,8 +30,7 @@ $response_template = '
 </div>
 
 <?php
-    //Visualização para o avaliador
-    if ($enableBtn && $isEvaluation) {
+    if ($enableBtn && $canManageDiligence) {
         $this->part('multi/multi-select', ['reg' => $reg, 'tado' => $tado]);
 
     }

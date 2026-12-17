@@ -74,22 +74,20 @@ class Module extends \MapasCulturais\Module {
             //Todos os assets para multi diligencia
             self::multiPublishAssets();
 
-
-            $diligenceAndAnswers = DiligenceRepo::getDiligenceAnswer($registration->id, $isProponent, $isEvaluator);
             if ($isProponent) {
                 $app->view->enqueueScript('app', 'proponent', 'js/diligence/proponent.js');
                 $this->part('diligence/proponent', [
                     'context' => $context,
                     'sendEvaluation' => $sendEvaluation,
-                    'diligenceAndAnswers' => $diligenceAndAnswers,
+                    'diligenceAndAnswers' => DiligenceRepo::getDiligenceAnswer($registration->id, true, $isEvaluator),
                 ]);
                 return null;
             }
-            if ($isEvaluator) {
+            if ($isEvaluator || ($opportunity->use_diligence === 'Sim' && $opportunity->isUserAdmin($app->user))) {
                 $this->part('diligence/tabs-parent', [
                     'context' => $context,
                     'sendEvaluation' => $sendEvaluation,
-                    'diligenceAndAnswers' => $diligenceAndAnswers,
+                    'diligenceAndAnswers' => DiligenceRepo::getDiligenceAnswer($registration->id, false, true),
                 ]);
             }
         });
@@ -183,10 +181,13 @@ class Module extends \MapasCulturais\Module {
             Module::publishAssets();
             $entity = $this->controller->requestedEntity;
             //A pessoa dona da inscrição tem acesso a visualizar o TADO
-            $ownerRegistration = $app->user->profile == $entity->owner ? true : false;
-            //Se é avaliador
-            $isEvaluation = $module->isEvaluator($entity->opportunity, $entity);
-            if ($isEvaluation || $ownerRegistration)
+            $ownerRegistration = $app->user->profile == $entity->owner;
+            $opportunity = $entity->opportunity;
+            $canManageDiligence = $module->isEvaluator($opportunity, $entity)
+                || ($opportunity->use_diligence === 'Sim'
+                    && $entity->getOwnerUser() !== $app->user
+                    && $opportunity->isUserAdmin($app->user));
+            if ($canManageDiligence || $ownerRegistration)
             {
                 $tado = DiligenceRepo::getTado($entity);
                 $app->view->enqueueStyle('app', 'multi-css', 'css/diligence/multi.css');
@@ -195,7 +196,7 @@ class Module extends \MapasCulturais\Module {
                     'reg'           => $entity,
                     'app'           => $app,
                     'tado'          => $tado,
-                    'isEvaluation'  => $isEvaluation
+                    'canManageDiligence' => $canManageDiligence
                 ]);
             };
 
