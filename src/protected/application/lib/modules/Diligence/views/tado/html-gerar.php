@@ -58,20 +58,7 @@
                     <p>
                         <br>
                     </p>
-                    <p>
-                        Segundo a Lei no 18.012, de 01 de abril de 2022, o Art. 73:
-                    </p>
-                    <p>
-                        § 3o. O agente público responsável pela análise do Relatório de Execução do Objeto
-                        deverá elaborar parecer técnico em que se manifestará:
-                    </p>
-                    <p>
-                        I - pela conclusão de que houve o cumprimento integral do objeto ou pela suficiência
-                        do cumprimento parcial, devidamente justificada, e providenciará imediato
-                        encaminhamento do processo à autoridade julgadora;
-                    </p>
-
-
+                    <?php $this->part('multi/tado-legal'); ?>
                     <div style="padding: 5px;">
 
                         <p>
@@ -94,12 +81,6 @@
                         <tr>
                             <td class="title-bold" style="width: 40%">NOME : </td>
                             <td> <?= $app->view->regObject['tado']->agentSignature->name; ?> </td>
-                        </tr>
-                        <tr>
-                            <td class="title-bold">CPF : </td>
-                            <td>
-                                <?= $app->view->regObject['tado']->agentSignature->getMetadata('cpf'); ?>
-                            </td>
                         </tr>
                     </tbody>
                 </table>
