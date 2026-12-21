@@ -4,7 +4,6 @@ $(document).ready(function () {
    
     //Mascara de data
     $(".dateTado").mask('00/00/0000');
-    $("#cpfManager").mask('000.000.000-00');
     $( ".dateTado" ).datepicker({
         altFormat: "dd/mm/YYYY"
     });
@@ -31,11 +30,11 @@ $(document).ready(function () {
 
 function saveTado(editor, status)
 {
-    if ($("#nameManager").val() == '' || $("#cpfManager").val() == '') {
+    if ($("#nameManager").val() == '') {
         Swal.fire({
             title: "Ops!",
             icon: "error",
-            text: "Está faltando os dados do Coordenador"
+            text: "Informe o nome do coordenador finalístico."
         });
         return false;
     }
@@ -49,8 +48,7 @@ function saveTado(editor, status)
         conclusion: editor.html.get(),//Captura o html do textarea
         idTado: $("#idTado").val(),
         status : status,
-        nameManager :  $("#nameManager").val(),
-        cpfManager  : $("#cpfManager").val()
+        nameManager: $("#nameManager").val()
     };
 
     if($("#idTado").val() !== '') {

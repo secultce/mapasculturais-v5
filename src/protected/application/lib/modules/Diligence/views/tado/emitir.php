@@ -163,19 +163,11 @@ $tado = RepoDiligence::getTado($reg);
                     <p class="title-label" style="font-size: 18px;">
                         Coordenador Finalístico
                     </p>
-                    <div style=" display: flex; justify-content: space-between;">
-                        <div class="form-group">
-
-                            <label class="title-info">Nome</label>
-                            <input name="nameFiscal" id="nameManager"
-                                   value="<?= isset($tado) ? $tado->nameManager : '' ?>"
-                            />
-                        </div>
-                        <div class="form-group">
-                            <label class="title-info">CPF</label>
-                            <input name="cpf" id="cpfManager"
-                                   value="<?= isset($tado) ? $tado->cpfManager : '' ?>" />
-                        </div>
+                    <div class="form-group">
+                        <label class="title-info" for="nameManager">Nome</label>
+                        <input name="nameFiscal" id="nameManager"
+                               value="<?= htmlspecialchars(isset($tado) ? (string) $tado->nameManager : '', ENT_QUOTES, 'UTF-8') ?>"
+                        />
                     </div>
                     <?php endif; ?>
                 </div>

@@ -21,18 +21,18 @@ if (is_null($tado) || ($tado->status == 0)) : ?>
         <p class="multi-itens-select">
             <a
                 href="<?= $app->createUrl('refo', 'report/' . $reg->id); ?>" target="_blank" class="btn btn-default"
-                title="Gera o relatório para o financeiro analisar"
+                title="Gerar Relatório Diligência"
                 style="display: block;">
                 <i class="fas fa-solid fa-file-pdf"></i>
-                Gerar relatório para Financeiro
+                Gerar Relatório Diligência
             </a>
         </p>
 
         <p class="multi-itens-select">
             <a
                 class="btn btn-default send js-open-editbox hltip" data-target="#import-financial-report"
-                title="Importar Relatório Financeiro" style="display: block;">
-                Importar Relatório Financeiro
+                title="Anexar documento à Diligência" style="display: block;">
+                Anexar documento à Diligência
             </a>
         </p>
 
