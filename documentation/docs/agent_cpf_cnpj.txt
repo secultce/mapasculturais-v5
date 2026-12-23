@@ -1,0 +1,92 @@
+RELATORIO: CNPJ GRAVADO NO CAMPO CPF (agent_meta, key = 'cpf')
+================================================================
+Data da consulta : 2026-12-21
+Fonte            : banco espelho do Mapa Cultural (mapas-espelho), somente leitura
+Tabelas          : agent_meta, agent
+
+1. RESUMO
+--------
+Foram verificados todos os registros de agent_meta com key = 'cpf' (cerca de
+118 mil). O CPF e gravado com mascara (000.000.000-00, 14 caracteres) e o CNPJ
+com mascara tem 18 caracteres (00.000.000/0000-00).
+
+Resultado: 4 agentes tem um CNPJ valido gravado no campo 'cpf'.
+
+Criterio usado: valor com 14 digitos numericos (CNPJ). Nenhum valor com 14
+digitos sem mascara foi encontrado.
+
+
+2. AGENTES COM CNPJ NO CAMPO CPF
+--------------------------------
+
++----------+-----------+-----------+------------------------------------------------------+--------------------+---------+----------+---------+---------------------+
+| meta_id  | agent_id  | parent_id | nome (agent.name)                                    | valor em 'cpf'     | type    | status   | user_id | criado em           |
++----------+-----------+-----------+------------------------------------------------------+--------------------+---------+----------+---------+---------------------+
+| 2033752  | 118659    | (nulo)    | Associacao de Santa Luzia dos Moradores do Maceio    | 00.743.584/0001-95 | 1       | 1        | 101053  | 2023-03-08 22:06:12 |
+| 2053947  | 124057    | 123500    | Wanderson Petrova                                    | 35.508.053/0001-00 | 1       | 1        | 105061  | 2023-07-25 20:19:41 |
+| 2783474  | 28909     | 12320     | Thailyta Ingrid Feitosa Lima do Nascimento Silva     | 18.284.076/0001-51 | 1       | 1        | 10441   | 2019-01-28 12:08:47 |
+| 2844054  | 175106    | 170767    | LISSANDRO TURATTI                                    | 05.202.550/0001-07 | 1       | 1        | 146566  | 2026-03-01 19:21:26 |
++----------+-----------+-----------+------------------------------------------------------+--------------------+---------+----------+---------+---------------------+
+
+Legenda:
+  type   : 1 = agente individual, 2 = agente coletivo
+  status : 1 = ativo
+
+
+3. DETALHE POR AGENTE
+---------------------
+
+3.1 Agente 118659 - Associacao de Santa Luzia dos Moradores do Maceio
+    parent_id          : nulo (sem agente pai)
+    CNPJ em 'cpf'      : 00.743.584/0001-95
+    CNPJ em 'cnpj'     : 00.743.584/0001-95
+    documento          : 00.743.584/0001-95
+    nomeCompleto       : Associacao de Santa Luzia dos Moradores do Maceio
+    Observacao         : e uma associacao (pessoa juridica) cadastrada como agente individual (type 1).
+
+3.2 Agente 124057 - Wanderson Petrova
+    parent_id          : 123500 (agente "Wanderson Petrova", type 1)
+    CNPJ em 'cpf'      : 35.508.053/0001-00
+    CNPJ em 'cnpj'     : 35508053000100 (sem mascara)
+    documento          : 35.508.053/0001-00
+    nomeCompleto       : Francisco Wanderson Pereira Cavalcante
+    Observacao         : cadastrado como agente individual (type 1), com CNPJ no campo de CPF.
+
+3.3 Agente 28909 - Thailyta Ingrid Feitosa Lima do Nascimento Silva
+    parent_id          : 12320 (agente "Thailyta Ingrid Feitosa Lima do Nascimento Silva", type 1)
+    CNPJ em 'cpf'      : 18.284.076/0001-51
+    CNPJ em 'cnpj'     : 18284076000151 (sem mascara)
+    documento          : 18.284.076/0001-51
+    nomeCompleto       : Thailyta Ingrid Feitosa Lima do Nascimento Silva
+    Observacao         : cadastrado como agente individual (type 1), com CNPJ no campo de CPF.
+
+3.4 Agente 175106 - LISSANDRO TURATTI
+    parent_id          : 170767 (agente "LUPUS BIER", type 2 = coletivo)
+    CNPJ em 'cpf'      : 05.202.550/0001-07
+    CNPJ em 'cnpj'     : 05.202.550/0001-07
+    documento          : 05.202.550/0001-07
+    nomeCompleto       : Lupus Bier show de humor
+    Observacao         : o nome do agente e de pessoa fisica, mas nomeCompleto e o pai
+                         indicam uma empresa/coletivo.
+
+
+4. OBSERVACOES
+--------------
+- Os 4 agentes sao do tipo 1 (individual), embora o documento seja de pessoa
+  juridica.
+- Os 4 tem o mesmo CNPJ tambem em 'documento'. Todos tem tambem a chave 'cnpj'
+  preenchida, dois deles sem mascara (124057 e 28909).
+- Fora desses 4, existem registros em 'cpf' com formato fora do padrao que NAO
+  sao CNPJ, por exemplo:
+    * cerca de 25 CPFs de 11 digitos com "/" no lugar do "-" (ex.: 070.855.813/52);
+    * agente 161124 (meta_id 2556553): valor "07.645.943/3860-7645943386", um CPF
+      duplicado/colado, com 22 digitos;
+    * valores com texto junto do numero (ex.: "608.193.773-92  / CNPJ").
+  Esses casos nao entram na lista acima, mas podem entrar numa limpeza posterior.
+
+
+5. PROXIMOS PASSOS SUGERIDOS
+----------------------------
+- Mover o CNPJ para a chave 'cnpj' e limpar a chave 'cpf' nesses 4 agentes.
+- Avaliar se o tipo do agente deve ser ajustado (individual x coletivo).
+- Incluir validacao no cadastro para impedir CNPJ no campo CPF.

@@ -25,6 +25,7 @@ Marque as opções relevantes:
 **Checklist: ✔️**
 - [ ] Meu código segue as diretrizes do projeto
 - [ ] Eu fiz um code review com minha equipe
+- [ ] Rodei a skill `revisao-codigo` (Claude Code) e avaliei os pontos bloqueantes (opcional)
 - [ ] Eu comentei meu código, especialmente em áreas de difícil entendimento
 - [ ] Eu atualizei a documentação correspondente
 - [ ] Testes novos e existentes passaram localmente com minhas alterações

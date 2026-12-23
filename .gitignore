@@ -34,3 +34,4 @@ docker-data
 scripts/nohup.out
 *node_modules*
 phpmd.xml
+.claude/settings.local.json
