@@ -46,6 +46,14 @@ Por exemplo, se é necessário criar alguma pasta, rodar algum script, ou se é 
 
 Documente o que a sua modificação faz no changelog da aplicação em `documentation/changelogs/next.md`
 
+### Revisão de código com a skill `revisao-codigo`
+
+O repositório tem uma skill do Claude Code para revisar PRs e branches com base em Clean Code, SOLID e nas boas práticas do projeto. Os critérios estão em `.claude/skills/revisao-codigo/references/criterios.md`.
+
+Para usar, abra o Claude Code na raiz do repositório e peça, por exemplo, `revise o PR 123` ou `revise a branch atual`. A revisão é consultiva: ela aponta pontos bloqueantes, sugestões e nits, mas não altera código nem comenta no PR.
+
+Antes de usar, instale o [GitHub CLI](https://cli.github.com/) e autentique com `gh auth login` para revisar PRs pelo número.
+
 ### Documentação
 
 Confira se o que você fez já está coberto nesta documentação. Se estiver, verifique se a documentação precisa de atualização e a atualize. 
