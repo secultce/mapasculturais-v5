@@ -83,7 +83,7 @@ class Module extends \MapasCulturais\Module {
                 ]);
                 return null;
             }
-            if ($isEvaluator || ($opportunity->use_diligence === 'Sim' && $opportunity->isUserAdmin($app->user))) {
+            if ($isEvaluator || ($opportunity->use_diligence === 'Sim' && $opportunity->isUserAdmin($app->user, 'superAdmin'))) {
                 $this->part('diligence/tabs-parent', [
                     'context' => $context,
                     'sendEvaluation' => $sendEvaluation,
@@ -186,7 +186,7 @@ class Module extends \MapasCulturais\Module {
             $canManageDiligence = $module->isEvaluator($opportunity, $entity)
                 || ($opportunity->use_diligence === 'Sim'
                     && $entity->getOwnerUser() !== $app->user
-                    && $opportunity->isUserAdmin($app->user));
+                    && $opportunity->isUserAdmin($app->user, 'superAdmin'));
             if ($canManageDiligence || $ownerRegistration)
             {
                 $tado = DiligenceRepo::getTado($entity);
